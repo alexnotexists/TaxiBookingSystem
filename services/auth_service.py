@@ -50,6 +50,25 @@ class AuthService:
         rows = self.db.fetch_all("SELECT * FROM users WHERE role = 'driver' ORDER BY name")
         return [self._make_user(row) for row in rows]
 
+    def remove_driver(self, driver_id):
+        driver = self.db.fetch_one(
+            "SELECT id FROM users WHERE id = ? AND role = 'driver'", (driver_id,)
+        )
+        if driver is None:
+            raise ValueError("That driver account could not be found.")
+
+        rowcounts = self.db.execute_transaction([
+            (
+                "UPDATE bookings SET driver_id = NULL, status = 'Pending' "
+                "WHERE driver_id = ? AND status = 'Assigned'",
+                (driver_id,),
+            ),
+            ("DELETE FROM users WHERE id = ? AND role = 'driver'", (driver_id,)),
+        ], expected_last_rowcount=1)
+        if not rowcounts or rowcounts[-1] != 1:
+            raise ValueError("The driver account could not be removed. Refresh and try again.")
+        return rowcounts[0]
+
     def register_customer(self, name, address, phone, email, password):
         return self.register_account("customer", name, address, phone, email, password)
 

@@ -116,6 +116,29 @@ class DatabaseManager:
         finally:
             cursor.close()
 
+    def execute_transaction(self, statements, expected_last_rowcount=None):
+        """Run several SQL statements together and commit them as one change."""
+        cursor = self.conn.cursor()
+        try:
+            rowcounts = []
+            for query, params in statements:
+                cursor.execute(self._mysql_query(query), params)
+                rowcounts.append(cursor.rowcount)
+
+            if expected_last_rowcount is not None and (
+                not rowcounts or rowcounts[-1] != expected_last_rowcount
+            ):
+                self.conn.rollback()
+                return rowcounts
+
+            self.conn.commit()
+            return rowcounts
+        except Exception:
+            self.conn.rollback()
+            raise
+        finally:
+            cursor.close()
+
     def fetch_all(self, query, params=()):
         cursor = self.conn.cursor(dictionary=True)
         try:

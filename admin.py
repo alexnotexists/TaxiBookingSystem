@@ -35,8 +35,10 @@ class AdminFrame(ttk.Frame):
                                        values=[f"{driver.id} · {driver.name}" for driver in self.drivers])
         self.driver_box.grid(row=0, column=1, sticky="ew", padx=(0, 10))
         ttk.Button(controls, text="Assign to selected ride", style="Primary.TButton", command=self.assign).grid(row=0, column=2)
+        ttk.Button(controls, text="Remove driver", style="Danger.TButton", command=self.remove_driver).grid(
+            row=0, column=3, padx=(8, 0))
         self.note = ttk.Label(controls, text="", style="Muted.TLabel")
-        self.note.grid(row=1, column=0, columnspan=3, sticky="w", pady=(7, 0))
+        self.note.grid(row=1, column=0, columnspan=4, sticky="w", pady=(7, 0))
 
         self.table = BookingTable(self)
         self.table.grid(row=3, column=0, sticky="nsew")
@@ -48,6 +50,12 @@ class AdminFrame(ttk.Frame):
         self.refresh()
 
     def refresh(self):
+        self.drivers = self.app.auth.get_drivers()
+        driver_options = [f"{driver.id} · {driver.name}" for driver in self.drivers]
+        self.driver_box.configure(values=driver_options)
+        if self.driver_choice.get() not in driver_options:
+            self.driver_choice.set("")
+
         bookings = self.app.bookings.get_all_bookings()
         self.table.load(bookings)
         counts = {status: sum(booking.status == status for booking in bookings)
@@ -73,4 +81,38 @@ class AdminFrame(ttk.Frame):
             messagebox.showerror("Could not assign driver", str(error), parent=self)
             return
         self.note.configure(text="Driver assigned successfully.")
+        self.refresh()
+
+    def remove_driver(self):
+        choice = self.driver_choice.get()
+        if not choice:
+            self.note.configure(text="Choose a driver to remove.")
+            return
+
+        driver_id = int(choice.split(" · ", 1)[0])
+        driver = next((item for item in self.drivers if item.id == driver_id), None)
+        if driver is None:
+            self.note.configure(text="That driver is no longer in the list. Refresh and try again.")
+            self.refresh()
+            return
+
+        confirmed = messagebox.askyesno(
+            "Remove driver",
+            f"Remove {driver.name}'s account? Their active assigned rides will return to pending requests.",
+            parent=self,
+        )
+        if not confirmed:
+            return
+
+        try:
+            reopened = self.app.auth.remove_driver(driver_id)
+        except ValueError as error:
+            messagebox.showerror("Could not remove driver", str(error), parent=self)
+            self.refresh()
+            return
+
+        ride_word = "ride" if reopened == 1 else "rides"
+        self.note.configure(
+            text=f"Driver account removed. {reopened} active {ride_word} returned to pending."
+        )
         self.refresh()
